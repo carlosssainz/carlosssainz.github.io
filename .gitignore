@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Herramientas locales
+.claude/
+
+# Exportación original de LinkedIn (la copia publicada está en public/)
+cvDiciembre2026.pdf

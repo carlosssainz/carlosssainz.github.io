@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="day">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Carlos Sainz Sueiro — Currículum</title>
+    <meta
+      name="description"
+      content="Carlos Sainz Sueiro. Business & Data Analyst Intern en Capgemini Invent. Ingeniería Informática en la UPM. Madrid."
+    />
+    <meta property="og:title" content="Carlos Sainz Sueiro — Currículum" />
+    <meta
+      property="og:description"
+      content="Business & Data Analyst Intern en Capgemini Invent · Ingeniería Informática (UPM) · Madrid"
+    />
+    <meta property="og:type" content="profile" />
+    <meta name="theme-color" content="#8f857a" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <script>
+      // Antes de pintar: marca que hay JS y aplica el tema guardado (evita parpadeos).
+      document.documentElement.classList.add('js');
+      try {
+        var t = localStorage.getItem('cv-theme');
+        if (t === 'night' || t === 'day') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <canvas id="street" aria-hidden="true"></canvas>
+    <div id="scroller" aria-hidden="true"></div>
+    <div id="app"></div>
+
+    <main id="static-cv" class="static-cv">
+      <!--CV_STATIC-->
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
