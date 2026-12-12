@@ -1,16 +1,17 @@
 // Lector de revistas: la revista se levanta del suelo, viene hacia ti, se abre
 // (con un pequeño abanico de páginas) y se hojea. Al cerrar se cierra y vuelve
 // a posarse en el suelo, en su sitio.
-// Escritorio: doble página; las hojas son de papel blando (ver turner.js).
+// Escritorio: doble página; las hojas se pliegan por la esquina (ver fold.js):
+// clic, arrastrar, o acercar el ratón a una esquina para levantarla.
 // Móvil: una página, deslizar.
 import { magazines } from '../data/cv.js';
 import { buildPages } from '../render/pages.js';
 import { getLang, t } from '../i18n.js';
 import { L } from '../lib/format.js';
 import { prefersReduced } from '../lib/motion.js';
-import { turnLeaf } from './turner.js';
+import { Fold } from './fold.js';
 
-const TURN_MS = 1050; // paso de hoja con papel blando
+const TURN_MS = 900; // paso de hoja
 const LIFT_MS = 1200;
 const LAND_MS = 860;
 const noop = () => {};
@@ -31,7 +32,9 @@ export class Reader {
     this.i = 0;
     this.spread = 0;
     this.page = 0;
-    this.turners = new Map(); // hoja -> animación en curso
+    this.folds = new Map(); // hoja -> pliegue en curso { fold, dir, mode, finish }
+    this.peel = null; // esquina levantada por el ratón
+    this.drag = null; // hoja que se está arrastrando
 
     const el = document.createElement('div');
     el.className = 'reader';
@@ -62,7 +65,7 @@ export class Reader {
     el.querySelector('[data-close-btn]').addEventListener('click', () => this.close());
     el.querySelector('[data-close]').addEventListener('click', () => this.close());
     this.fly.addEventListener('click', (e) => this.onPageClick(e));
-    this.bindSwipe();
+    this.bindPointer();
 
     document.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
@@ -163,61 +166,92 @@ export class Reader {
   autoOpen() {
     if (!this.isOpen || this.mode !== 'double' || this.spread !== 0) return;
     this.goSpread(1);
-    // al abrir la portada, las primeras hojas se levantan un poco y vuelven a caer
+    // al abrir, las esquinas de las primeras hojas se levantan un poco y vuelven a caer
     // (siempre queda una hoja quieta debajo, para que no se vea el fondo)
     if (!this.reduced) {
       const last = Math.min(3, this.leaves.length - 2);
       for (let k = 1; k <= last; k++) {
-        this.animateLeaf(k, 1, k, {
-          mode: 'riffle',
-          amount: [0, 0.15, 0.09, 0.05][k],
-          duration: 1150 + k * 90,
-          settle: 260,
-          delay: 130 + (k - 1) * 110,
-          zStart: 2500 - k,
-          zEnd: 2500 - k,
-        });
+        this.riffle(k, [0, 0.16, 0.1, 0.06][k], { duration: 1000 + k * 90, delay: 180 + (k - 1) * 120, z: 2500 - k });
       }
     }
+  }
+
+  /** La esquina de la hoja k (a la derecha) se levanta un poco y vuelve a caer. */
+  riffle(k, amount, { duration, delay = 0, z = 2500 } = {}) {
+    const h = this.startFold(k, 1, 0, { zStart: z, zEnd: z });
+    if (!h || h.mode !== 'idle') return;
+    h.mode = 'riffle';
+    const { c0 } = h.fold;
+    const to = { x: c0.x - amount * this.pw * 1.5, y: c0.y - amount * this.ph * 0.9 };
+    h.fold.play({ to, duration, delay, hump: true }, () => h.finish());
   }
 
   /** La tapa se levanta un poco con el aire (revista cerrada, mientras vuela). */
   flutter(amount, duration, delay = 0) {
     if (this.mode !== 'double' || this.spread !== 0 || this.reduced || this.leaves.length < 2) return;
-    this.animateLeaf(0, 1, 0, { mode: 'riffle', amount, duration, delay, settle: 220, zStart: 2500, zEnd: 2500 });
+    this.riffle(0, amount, { duration, delay });
   }
 
   /**
-   * Anima una hoja con papel blando (turner.js). Mientras dura, la hoja de
-   * verdad está oculta y ya en su posición final.
+   * Prepara el pliegue de la hoja k. Mientras dura, la hoja de verdad está
+   * oculta (y ya en su posición final). Si ya hay uno en el mismo sentido, lo reutiliza.
    */
-  animateLeaf(k, dir, n, opts = {}) {
-    const leaf = this.leaves[k];
-    if (!leaf) return;
-    this.turners.get(leaf)?.cancel();
-    leaf.classList.remove('is-riffle');
+  startFold(k, dir, n, { corner = 'bottom', zStart = 3000 - n, zEnd = 3100 + n } = {}) {
+    const leaf = this.leaves?.[k];
+    if (!leaf || !this.book) return null;
+    const cur = this.folds.get(leaf);
+    if (cur) {
+      if (cur.dir === dir) {
+        cur.fold.zStart = zStart;
+        cur.fold.zEnd = zEnd;
+        cur.fold.z = -1;
+        return cur;
+      }
+      cur.finish();
+    }
     leaf.classList.add('is-ghost', 'is-turning');
     const book = this.book;
-    const handle = turnLeaf(book, leaf, {
+    const fold = new Fold(book, leaf, {
       dir,
       pw: this.pw,
-      zStart: 3000 - n,
-      zEnd: 3100 + n,
+      ph: this.ph,
+      corner,
+      zStart,
+      zEnd,
       cast: { left: k > 0, right: k + 1 < this.leaves.length },
-      ...opts,
-      onDone: () => {
-        if (this.turners.get(leaf) === handle) this.turners.delete(leaf);
-        leaf.classList.remove('is-ghost', 'is-turning');
-        if (book === this.book) this.applySpread(false);
-      },
     });
-    handle.mode = opts.mode || 'turn';
-    this.turners.set(leaf, handle);
+    const h = { fold, dir, leaf, mode: 'idle', done: false };
+    h.finish = () => {
+      if (h.done) return;
+      h.done = true;
+      fold.destroy();
+      if (this.folds.get(leaf) === h) this.folds.delete(leaf);
+      if (this.peel === h) this.peel = null;
+      if (!this.folds.has(leaf)) leaf.classList.remove('is-ghost', 'is-turning');
+      if (book === this.book) this.applySpread(false);
+    };
+    this.folds.set(leaf, h);
+    return h;
   }
 
-  stopTurners() {
-    [...this.turners.values()].forEach((h) => h.cancel());
-    this.turners.clear();
+  /** Pasa la hoja k entera (desde donde esté su esquina). Devuelve la duración. */
+  turnLeaf(k, dir, n, { duration = TURN_MS, delay = 0, corner = 'bottom' } = {}) {
+    const h = this.startFold(k, dir, n, { corner });
+    if (!h) return 0;
+    h.mode = 'turn';
+    const f = h.fold;
+    const left = Math.abs(f.c.x - f.cEnd.x) / (2 * this.pw); // lo que le queda por recorrer
+    const dur = duration * (0.3 + 0.7 * left);
+    f.play({ to: f.cEnd, duration: dur, delay, lift: this.ph * 0.2 * left }, () => h.finish());
+    return dur;
+  }
+
+  stopFolds() {
+    [...this.folds.values()].forEach((h) => h.finish());
+    this.folds.clear();
+    this.peel = null;
+    this.drag = null;
+    this.el.classList.remove('is-dragging');
   }
 
   /**
@@ -243,19 +277,20 @@ export class Reader {
     let wait = 0;
     if (this.mode === 'double' && this.spread > 0) {
       // cierra la revista antes de volar: las hojas vuelven una tras otra, casi a la vez
-      this.stopTurners();
+      this.updatePeel(null);
+      this.drag = null;
       this.book.style.setProperty('--book-ms', '640ms');
       const turning = this.spread;
       this.spread = 0;
-      const dur = 680;
-      const gap = 60;
+      const dur = 700;
+      const gap = 70;
       for (let n = 0; n < turning; n++) {
-        this.animateLeaf(turning - 1 - n, -1, n, { duration: dur, settle: 150, delay: n * gap });
+        this.turnLeaf(turning - 1 - n, -1, n, { duration: dur, delay: n * gap });
       }
       this.applySpread(true);
       this.sound.flip(dur / 1000);
       if (turning > 2) this.sound.flip(dur / 1000, 0.12);
-      wait = dur + gap * (turning - 1) + 90;
+      wait = dur + gap * (turning - 1) + 60;
     } else if (this.mode === 'single') {
       this.strip.scrollLeft = 0;
       this.el.classList.add('is-flying');
@@ -264,7 +299,7 @@ export class Reader {
     this.closeTimer = setTimeout(() => {
       this.el.classList.add('is-flying');
       this.el.classList.remove('is-open');
-      this.stopTurners();
+      this.stopFolds();
       const { from, lift, hover } = this.flightFrames(rect);
       // se levanta, planea de vuelta y se posa sobre un colchón de aire
       this.anim = this.fly.animate(
@@ -285,7 +320,7 @@ export class Reader {
   }
 
   finishClose(silent = false) {
-    this.stopTurners();
+    this.stopFolds();
     clearTimeout(this.closeTimer);
     clearTimeout(this.flyTimer);
     this.anim?.cancel();
@@ -306,7 +341,7 @@ export class Reader {
   /* ---------- construcción ---------- */
 
   build() {
-    this.stopTurners();
+    this.stopFolds();
     const lang = getLang();
     const mag = magazines[this.i];
     const nextIndex = (this.i + 1) % magazines.length;
@@ -419,9 +454,9 @@ export class Reader {
 
   /* ---------- navegación ---------- */
 
-  step(dir, byUser = false) {
+  step(dir, byUser = false, corner = 'bottom') {
     if (byUser) this.markTurned();
-    if (this.mode === 'double') this.goSpread(this.spread + dir);
+    if (this.mode === 'double') this.goSpread(this.spread + dir, 0, corner);
     else this.goPage(this.page + dir);
   }
 
@@ -430,7 +465,7 @@ export class Reader {
     this.el.classList.add('has-turned');
   }
 
-  goSpread(target, stagger = 0) {
+  goSpread(target, stagger = 0, corner = 'bottom') {
     const leaves = this.leaves.length;
     target = Math.max(0, Math.min(leaves, target));
     if (target === this.spread) return;
@@ -438,20 +473,21 @@ export class Reader {
     const steps = Math.abs(target - this.spread);
     const book = this.book;
     // varias hojas seguidas (índice): algo más rápidas
-    const duration = steps > 1 ? 900 : TURN_MS;
+    const duration = steps > 1 ? 720 : TURN_MS;
     for (let n = 0; n < steps; n++) {
       setTimeout(() => {
         if (!this.isOpen || book !== this.book) return;
         const k = dir > 0 ? this.spread : this.spread - 1;
         const leaf = this.leaves[k];
         if (!leaf) return;
-        // si esa hoja todavía está en el aire pasándose, se espera (un abanico sí se interrumpe)
-        if (this.turners.get(leaf)?.mode === 'turn') return;
-        if (n < 3) this.sound.flip(this.reduced ? 0.35 : duration / 1000);
+        // si esa hoja todavía está en el aire o en la mano, se espera (una esquina levantada sí sigue)
+        const mode = this.folds.get(leaf)?.mode;
+        if (mode === 'turn' || mode === 'drag') return;
         this.spread += dir;
         if (this.reduced) {
           leaf.style.zIndex = 1000 + n;
           leaf.classList.add('is-turning');
+          if (n < 3) this.sound.flip(0.35);
           this.applySpread(true, k);
           clearTimeout(leaf._t);
           leaf._t = setTimeout(() => {
@@ -459,7 +495,8 @@ export class Reader {
             this.applySpread(false);
           }, 0);
         } else {
-          this.animateLeaf(k, dir, n, { duration });
+          const dur = this.turnLeaf(k, dir, n, { duration, corner: n === 0 ? corner : 'bottom' });
+          if (n < 3) this.sound.flip(dur / 1000);
           this.applySpread(true);
         }
       }, n * (stagger || 140));
@@ -538,28 +575,168 @@ export class Reader {
       return;
     }
     if (e.target.closest('a, button')) return;
-    if (this.mode !== 'double') return;
-    const page = e.target.closest('.page');
-    if (!page) return;
-    if (page.classList.contains('page--front')) this.step(1, true);
-    else this.step(-1, true);
+    if (this.suppressClick) return; // acaba de arrastrar una hoja
+    if (this.mode !== 'double' || !e.target.closest('.page')) return;
+    // por posición: la hoja que se está levantando está oculta y el clic cae en la de debajo
+    const p = this.toBook(e.clientX, e.clientY);
+    this.step(p.x >= 0 ? 1 : -1, true, p.y < this.ph * 0.3 ? 'top' : 'bottom');
   }
 
-  bindSwipe() {
-    let x0 = null;
-    let y0 = null;
-    this.stage.addEventListener('pointerdown', (e) => {
-      if (this.mode !== 'double' || e.pointerType === 'mouse') return;
-      x0 = e.clientX;
-      y0 = e.clientY;
+  /* ---------- pasar con la mano: esquina al pasar el ratón y arrastrar ---------- */
+
+  bindPointer() {
+    const stage = this.stage;
+    stage.addEventListener('pointermove', (e) => {
+      if (this.drag) this.dragMove(e);
+      else if (e.pointerType === 'mouse') this.updatePeel(e.clientX, e.clientY);
     });
-    this.stage.addEventListener('pointerup', (e) => {
-      if (x0 == null) return;
-      const dx = e.clientX - x0;
-      const dy = e.clientY - y0;
-      x0 = null;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) this.step(dx < 0 ? 1 : -1, true);
+    stage.addEventListener('pointerleave', () => {
+      if (!this.drag) this.updatePeel(null);
     });
+    stage.addEventListener('pointerdown', (e) => this.dragStart(e));
+    stage.addEventListener('pointerup', (e) => this.dragEnd(e));
+    stage.addEventListener('pointercancel', (e) => this.dragEnd(e, true));
+  }
+
+  get handReady() {
+    return (
+      this.isOpen &&
+      this.mode === 'double' &&
+      !this.reduced &&
+      !!this.book &&
+      !this.el.classList.contains('is-flying') &&
+      !this.el.classList.contains('is-landing')
+    );
+  }
+
+  /** Punto de la pantalla en coordenadas del libro (origen en el lomo, arriba). */
+  toBook(cx, cy) {
+    const r = this.book.getBoundingClientRect();
+    const k = r.height / this.ph || 1;
+    return { x: (cx - (r.left + r.width / 2)) / k, y: (cy - r.top) / k };
+  }
+
+  /** Al acercar el ratón a una esquina, la esquina se levanta y lo sigue un poco. */
+  updatePeel(cx, cy) {
+    let want = null;
+    if (cx != null && this.handReady && !this.drag) {
+      const p = this.toBook(cx, cy);
+      const R = Math.max(56, this.pw * 0.2);
+      const sides = [];
+      if (this.spread < this.leaves.length) sides.push({ k: this.spread, dir: 1 });
+      if (this.spread > 0) sides.push({ k: this.spread - 1, dir: -1 });
+      for (const side of sides) {
+        for (const corner of ['top', 'bottom']) {
+          const c0 = { x: side.dir * this.pw, y: corner === 'top' ? 0 : this.ph };
+          if (Math.hypot(p.x - c0.x, p.y - c0.y) < R) want = { ...side, corner, c0, p };
+        }
+      }
+    }
+    const cur = this.peel;
+    if (cur && (!want || cur.leaf !== this.leaves[want.k] || cur.fold.corner !== want.corner)) {
+      // la esquina vuelve a su sitio
+      this.peel = null;
+      if (cur.mode === 'peel') cur.fold.follow(cur.fold.c0, () => cur.finish());
+    }
+    if (!want) return;
+    let h = this.peel;
+    if (!h) {
+      const leaf = this.leaves[want.k];
+      const existing = this.folds.get(leaf);
+      if (existing && existing.mode !== 'peel') return;
+      if (existing && (existing.fold.corner !== want.corner || existing.dir !== want.dir)) existing.finish();
+      h = this.startFold(want.k, want.dir, 0, { corner: want.corner });
+      if (!h) return;
+      h.mode = 'peel';
+      this.peel = h;
+    }
+    const { c0, p } = want;
+    const inward = { x: -want.dir, y: want.corner === 'top' ? 1 : -1 };
+    let vx = (p.x - c0.x) * 0.55 + inward.x * this.pw * 0.07;
+    let vy = (p.y - c0.y) * 0.55 + inward.y * this.pw * 0.07;
+    const len = Math.hypot(vx, vy);
+    const max = this.pw * 0.24;
+    if (len > max) {
+      vx *= max / len;
+      vy *= max / len;
+    }
+    h.fold.follow({ x: c0.x + vx, y: c0.y + vy });
+  }
+
+  dragStart(e) {
+    if (!this.handReady || e.button !== 0 || e.target.closest('a, button')) return;
+    const p = this.toBook(e.clientX, e.clientY);
+    if (p.y < 0 || p.y > this.ph || Math.abs(p.x) > this.pw) return;
+    const dir = p.x >= 0 ? 1 : -1;
+    const k = dir > 0 ? this.spread : this.spread - 1;
+    const leaf = this.leaves[k];
+    if (!leaf) return;
+    const mode = this.folds.get(leaf)?.mode;
+    if (mode === 'turn' || mode === 'drag') return;
+    this.drag = { k, dir, id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: p, started: false, vx: 0, lx: e.clientX, lt: e.timeStamp };
+  }
+
+  dragMove(e) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    const p = this.toBook(e.clientX, e.clientY);
+    if (!d.started) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+      d.started = true;
+      try {
+        this.stage.setPointerCapture(e.pointerId);
+      } catch {}
+      const corner = d.p0.y < this.ph / 2 ? 'top' : 'bottom';
+      const leaf = this.leaves[d.k];
+      const existing = this.folds.get(leaf);
+      if (existing && (existing.fold.corner !== corner || existing.dir !== d.dir)) existing.finish();
+      const h = this.startFold(d.k, d.dir, 0, { corner });
+      if (!h) {
+        this.drag = null;
+        return;
+      }
+      if (this.peel === h) this.peel = null;
+      h.mode = 'drag';
+      h.fold.stop();
+      d.h = h;
+      // la esquina se mueve con el dedo/ratón, sin saltar
+      d.off = { x: h.fold.c.x - p.x, y: h.fold.c.y - p.y };
+      this.el.classList.add('is-dragging');
+      this.markTurned();
+    }
+    const dt = Math.max(1, e.timeStamp - d.lt);
+    d.vx = 0.6 * d.vx + 0.4 * ((e.clientX - d.lx) / dt);
+    d.lx = e.clientX;
+    d.lt = e.timeStamp;
+    d.h.fold.set({ x: p.x + d.off.x, y: p.y + d.off.y });
+  }
+
+  dragEnd(e, cancelled = false) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    this.drag = null;
+    if (!d.started) return; // fue un clic: lo atiende onPageClick
+    this.el.classList.remove('is-dragging');
+    this.suppressClick = true;
+    setTimeout(() => (this.suppressClick = false), 0);
+    const h = d.h;
+    const f = h.fold;
+    if (h.done) return;
+    const fling = -d.dir * d.vx; // velocidad en el sentido de pasar (px/ms)
+    const complete = !cancelled && (f.progress > 0.5 || (fling > 0.3 && f.progress > 0.03));
+    if (complete) {
+      this.spread += d.dir;
+      this.applySpread(true);
+      h.mode = 'turn';
+      const left = Math.abs(f.c.x - f.cEnd.x) / (2 * this.pw);
+      const dur = 240 + 560 * left;
+      this.sound.flip(dur / 1000);
+      f.play({ to: f.cEnd, duration: dur, lift: this.ph * 0.08 * left }, () => h.finish());
+    } else {
+      h.mode = 'return';
+      const back = Math.hypot(f.c.x - f.c0.x, f.c.y - f.c0.y) / (2 * this.pw);
+      f.play({ to: f.c0, duration: 220 + 520 * back }, () => h.finish());
+    }
   }
 
   trapFocus(e) {

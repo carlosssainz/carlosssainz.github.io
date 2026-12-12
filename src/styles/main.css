@@ -781,29 +781,8 @@ html.reader-open {
 .leaf.is-flipped {
   transform: perspective(2600px) rotateY(-180deg);
 }
-/* al pasar el ratón la hoja se levanta un poco: invita a pasarla */
-.reader[data-mode='double']:not(.is-flying):not(.is-landing) .leaf:not(.is-turning):hover {
-  transform: perspective(2600px) rotateY(-6deg);
-  transition-duration: 0.45s;
-}
-.reader[data-mode='double']:not(.is-flying):not(.is-landing) .leaf.is-flipped:not(.is-turning):hover {
-  transform: perspective(2600px) rotateY(-174deg);
-}
 .reader[data-mode='double'] .page {
   cursor: pointer;
-}
-/* al abrir la portada, las primeras hojas se abren un poco en abanico */
-.leaf.is-riffle {
-  animation: riffle 1s cubic-bezier(0.3, 0.6, 0.3, 1) both;
-}
-@keyframes riffle {
-  0%,
-  100% {
-    transform: perspective(2600px) rotateY(0deg);
-  }
-  40% {
-    transform: perspective(2600px) rotateY(var(--riffle, -10deg));
-  }
 }
 .page {
   position: absolute;
@@ -857,74 +836,75 @@ html.reader-open {
     opacity: 1;
   }
 }
-/* hoja de papel blando mientras se pasa (turner.js) */
+/* hoja que se está pasando: la de verdad se oculta y se dibuja el pliegue (fold.js) */
 .leaf.is-ghost {
   visibility: hidden;
   transition: none !important;
   animation: none !important;
 }
-.turner {
+.fold {
   position: absolute;
   top: 0;
   left: 50%;
-  width: var(--pw);
+  width: 0;
   height: var(--ph);
-  transform-origin: 0 50%;
-  transform: perspective(2600px);
-  transform-style: preserve-3d;
   pointer-events: none;
 }
-.turner__seg {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  transform-origin: 0 50%;
-  transform-style: preserve-3d;
-}
-.turner__face {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-.turner__face--back {
-  transform: rotateY(180deg);
-}
-.page.turner__page {
+.page.fold__page {
   inset: 0 auto auto 0;
   width: var(--pw);
   height: var(--ph);
   transform: none;
+  transform-origin: 0 0;
   box-shadow: none;
   border-radius: 0;
   -webkit-backface-visibility: visible;
   backface-visibility: visible;
 }
-.turner__shade {
+/* la solapa proyecta una sombra suave sobre lo que tiene debajo */
+.fold__flap {
   position: absolute;
-  inset: 0;
-  z-index: 5;
-  background: #15120d;
-  opacity: 0;
-  pointer-events: none;
+  left: 0;
+  top: 0;
+  filter: drop-shadow(0 1px 9px rgba(20, 16, 10, 0.24));
 }
-.turner__cast {
+.fold__under {
   position: absolute;
   top: 0;
-  z-index: 2000;
   width: var(--pw);
   height: var(--ph);
-  opacity: 0;
+  overflow: hidden;
+}
+.fold__shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  transform-origin: 0 0;
   pointer-events: none;
 }
-.turner__cast--right {
-  left: 50%;
-  background: linear-gradient(90deg, rgba(20, 16, 10, 0.34), rgba(20, 16, 10, 0.12) 40%, rgba(20, 16, 10, 0) 85%);
+/* en la solapa: oscuro en el pliegue, un brillo y luego nada (papel que se curva) */
+.fold__shade--flap {
+  background: linear-gradient(
+    90deg,
+    rgba(20, 16, 10, 0.3) 0%,
+    rgba(20, 16, 10, 0.1) 14%,
+    rgba(255, 255, 255, 0.16) 34%,
+    rgba(255, 255, 255, 0.04) 58%,
+    rgba(255, 255, 255, 0) 80%
+  );
 }
-.turner__cast--left {
-  left: 0;
-  background: linear-gradient(270deg, rgba(20, 16, 10, 0.34), rgba(20, 16, 10, 0.12) 40%, rgba(20, 16, 10, 0) 85%);
+/* en la página que queda al descubierto, junto al pliegue */
+.fold__shade--under {
+  background: linear-gradient(90deg, rgba(20, 16, 10, 0.4), rgba(20, 16, 10, 0.14) 30%, rgba(20, 16, 10, 0));
+}
+.reader[data-mode='double'] .reader__stage {
+  touch-action: none;
+}
+.reader.is-dragging,
+.reader.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
 .kind--cover {
