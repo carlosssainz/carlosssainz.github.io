@@ -1,5 +1,6 @@
-// Animaciones: por defecto se respeta "reducir movimiento" del sistema, pero el
-// visitante puede activarlas o desactivarlas con un botón (se recuerda).
+// Animaciones: activadas por defecto para todo el mundo. El visitante puede
+// quitarlas con el botón de abajo a la derecha (se recuerda). Si su sistema pide
+// reducir movimiento, ese botón lleva texto para que se encuentre fácilmente.
 // ?motion en la URL las fuerza (útil para probar).
 const KEY = 'cv-motion';
 const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,10 +22,13 @@ export function systemPrefersReduced() {
   return mq.matches;
 }
 
+/** ¿Ha elegido ya el visitante con el botón? */
+export function hasChoice() {
+  return choice !== null;
+}
+
 export function prefersReduced() {
-  if (choice === 'full') return false;
-  if (choice === 'reduced') return true;
-  return mq.matches;
+  return choice === 'reduced';
 }
 
 export function setReduced(reduced) {
@@ -45,8 +49,6 @@ function sync() {
   document.documentElement.classList.toggle('is-reduced', prefersReduced());
 }
 
-mq.addEventListener('change', () => {
-  sync();
-  listeners.forEach((fn) => fn(prefersReduced()));
-});
+// el ajuste del sistema solo cambia cómo se muestra el botón
+mq.addEventListener('change', () => listeners.forEach((fn) => fn(prefersReduced())));
 sync();

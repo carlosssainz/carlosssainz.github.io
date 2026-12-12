@@ -3,7 +3,7 @@
 import { magazines, profile } from '../data/cv.js';
 import { getLang, t } from '../i18n.js';
 import { L, magazineSubtitle, pad2, escapeHtml as e } from '../lib/format.js';
-import { prefersReduced } from '../lib/motion.js';
+import { prefersReduced, systemPrefersReduced, hasChoice } from '../lib/motion.js';
 
 const SUN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>`;
 const MOON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M19.5 14.6A7.6 7.6 0 0 1 9.4 4.5a7.6 7.6 0 1 0 10.1 10.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
@@ -98,9 +98,12 @@ export class Hud {
   setMotion() {
     const full = !prefersReduced();
     const btn = this.root.querySelector('[data-motion-toggle]');
-    // apagadas: el botón lleva texto para que se vea que se pueden activar
-    btn.innerHTML = full ? WIND : `${WIND_OFF}<span>${e(t().motionOff)}</span>`;
-    btn.classList.toggle('pill--labeled', !full);
+    // con texto si están apagadas (para volver a activarlas) o si el sistema
+    // pide reducir movimiento y aún no se ha elegido (para poder quitarlas)
+    const labeled = !full || (systemPrefersReduced() && !hasChoice());
+    const label = full ? t().motionOn : t().motionOff;
+    btn.innerHTML = `${full ? WIND : WIND_OFF}${labeled ? `<span>${e(label)}</span>` : ''}`;
+    btn.classList.toggle('pill--labeled', labeled);
     btn.setAttribute('aria-pressed', String(full));
     btn.setAttribute('aria-label', full ? t().motionOn : t().motionOff);
     btn.title = btn.getAttribute('aria-label');

@@ -350,6 +350,19 @@ async function main() {
     });
 
     requestAnimationFrame(() => root.classList.add('is-ready'));
+
+    // entrada: la cámara llega desde un poco más atrás, con una ráfaga de viento
+    if (!prefersReduced()) {
+      const start = street.progress;
+      // con enlace a una revista (#experience…) sale de menos lejos para no cambiar el rótulo
+      const from = start - (start === 0 ? 0.9 : 0.45);
+      street.jumpTo(from);
+      street.update(0);
+      hud.setCurrent(start, true);
+      setTimeout(() => {
+        if (!blocked() && street.progress === from) street.travelTo(start);
+      }, 350);
+    }
   } else {
     root.classList.add('is-fallback');
     fallback = mountFallback(app, covers, { onOpen: (i, o) => openMagazine(i, o) });
