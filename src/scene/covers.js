@@ -2,7 +2,7 @@
 // calle (WebGL), como imagen en la versión sencilla y como portada en el lector.
 // Diseño sobrio: papel claro, tipografía limpia, un color apagado por revista.
 import { profile, ui } from '../data/cv.js';
-import { L, yearRange, email, pad2 } from '../lib/format.js';
+import { L, yearRange, email, pad2, itemName } from '../lib/format.js';
 
 export const COVER_W = 1024;
 export const COVER_H = 1366;
@@ -208,6 +208,7 @@ const styles = {
       ctx.fillStyle = INK_SOFT;
       font(ctx, 400, 28, SANS);
       ctx.fillText(`${profile.role} · ${L(profile.location, d.lang)}`, M, 1262);
+      footer(ctx, d, L(mag.title, d.lang));
       return;
     }
     // Sin foto: portada tipográfica
@@ -358,7 +359,7 @@ const styles = {
       y += 56;
       ctx.fillStyle = INK;
       font(ctx, 500, 44, SANS);
-      const text = b.items.map((i) => L(i, d.lang)).join('  ·  ');
+      const text = b.items.map((i) => itemName(i, d.lang)).join('  ·  ');
       y = drawLines(ctx, wrap(ctx, text, COVER_W - 2 * M), M, y, 54) + 46;
       if (y > COVER_H - 170) break;
     }

@@ -857,6 +857,76 @@ html.reader-open {
     opacity: 1;
   }
 }
+/* hoja de papel blando mientras se pasa (turner.js) */
+.leaf.is-ghost {
+  visibility: hidden;
+  transition: none !important;
+  animation: none !important;
+}
+.turner {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--pw);
+  height: var(--ph);
+  transform-origin: 0 50%;
+  transform: perspective(2600px);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.turner__seg {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+}
+.turner__face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.turner__face--back {
+  transform: rotateY(180deg);
+}
+.page.turner__page {
+  inset: 0 auto auto 0;
+  width: var(--pw);
+  height: var(--ph);
+  transform: none;
+  box-shadow: none;
+  border-radius: 0;
+  -webkit-backface-visibility: visible;
+  backface-visibility: visible;
+}
+.turner__shade {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #15120d;
+  opacity: 0;
+  pointer-events: none;
+}
+.turner__cast {
+  position: absolute;
+  top: 0;
+  z-index: 2000;
+  width: var(--pw);
+  height: var(--ph);
+  opacity: 0;
+  pointer-events: none;
+}
+.turner__cast--right {
+  left: 50%;
+  background: linear-gradient(90deg, rgba(20, 16, 10, 0.34), rgba(20, 16, 10, 0.12) 40%, rgba(20, 16, 10, 0) 85%);
+}
+.turner__cast--left {
+  left: 0;
+  background: linear-gradient(270deg, rgba(20, 16, 10, 0.34), rgba(20, 16, 10, 0.12) 40%, rgba(20, 16, 10, 0) 85%);
+}
+
 .kind--cover {
   background: #e9e3d9;
 }
@@ -1061,6 +1131,28 @@ html.reader-open {
   border-bottom: 1px solid var(--line);
   font: 500 1.4em/1.25 var(--sans);
   letter-spacing: -0.01em;
+}
+.pg__list li:has(small) {
+  padding: 0.3em 0;
+}
+.pg__list li small {
+  display: block;
+  margin-top: 0.1em;
+  font: 400 0.56em/1.35 var(--sans);
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+.pg__listNote {
+  margin: -0.2em 0 0.8em;
+  color: var(--ink-soft);
+  font-size: 0.92em;
+}
+.pg__nowLabel {
+  margin-top: 2.2em;
+}
+.pg__para--sm {
+  font-size: 1.3em;
+  margin-bottom: 1.4em;
 }
 .pg__toc {
   margin: 1.2em 0 0;

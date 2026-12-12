@@ -2,7 +2,7 @@
 // portada → editorial (entradilla + índice) → una página por bloque →
 // cronología (si hace falta para cuadrar las páginas) → contraportada.
 import { profile, ui } from '../data/cv.js';
-import { L, dateRange, yearRange, email, pad2, escapeHtml as e } from '../lib/format.js';
+import { L, dateRange, yearRange, email, pad2, itemName, itemNote, escapeHtml as e } from '../lib/format.js';
 
 function head(mag, idx, lang) {
   return `<header class="pg__head"><span>${e(L(mag.title, lang))} · ${pad2(idx + 1)}</span><span>${e(profile.name)}</span></header>`;
@@ -26,7 +26,13 @@ function entryBody(b, lang) {
 function listBody(b, lang) {
   return `<section class="pg__list">
     <h3 class="pg__label">${e(L(b.heading, lang))}</h3>
-    <ul>${b.items.map((i) => `<li>${e(L(i, lang))}</li>`).join('')}</ul>
+    ${b.note ? `<p class="pg__listNote">${e(L(b.note, lang))}</p>` : ''}
+    <ul>${b.items
+      .map((i) => {
+        const note = itemNote(i, lang);
+        return `<li>${e(itemName(i, lang))}${note ? `<small>${e(note)}</small>` : ''}</li>`;
+      })
+      .join('')}</ul>
   </section>`;
 }
 
@@ -122,6 +128,14 @@ export function buildPages(mag, idx, total, lang, coverUrl, next) {
             <dl class="pg__facts">${b.facts
               .map((f) => `<div><dt>${e(L(f.label, lang))}</dt><dd>${e(L(f.value, lang))}</dd></div>`)
               .join('')}</dl>
+            ${
+              b.now
+                ? `<h3 class="pg__label pg__nowLabel">${e(L(b.now.heading, lang))}</h3>
+            <dl class="pg__facts pg__facts--now">${b.now.items
+              .map((f) => `<div><dt>${e(L(f.label, lang))}</dt><dd>${e(L(f.value, lang))}</dd></div>`)
+              .join('')}</dl>`
+                : ''
+            }
             <p class="pg__links"><a href="${e(profile.linkedin)}" target="_blank" rel="me noopener">LinkedIn</a> · <a href="${e(profile.github)}" target="_blank" rel="me noopener">GitHub</a></p>
           </div>${foot(n, lang)}</div>`
         );
@@ -131,6 +145,7 @@ export function buildPages(mag, idx, total, lang, coverUrl, next) {
         'contact',
         (n) => `<div class="pg">${head(mag, idx, lang)}<div class="pg__body">
           ${ld}
+          ${b.note ? `<p class="pg__para pg__para--sm">${e(L(b.note, lang))}</p>` : ''}
           <ul class="pg__contact">
             <li><span class="pg__label">${e(T.email)}</span><a href="mailto:${e(email())}">${e(email())}</a></li>
             <li><span class="pg__label">LinkedIn</span><a href="${e(profile.linkedin)}" target="_blank" rel="me noopener">linkedin.com/in/carlosssainz</a></li>

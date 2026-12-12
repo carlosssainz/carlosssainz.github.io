@@ -42,7 +42,7 @@ export function magazineSubtitle(mag, lang) {
   const entries = mag.blocks.filter((b) => b.type === 'entry');
   if (entries.length) return entries.map((e) => e.short || L(e.org, lang)).join(' · ');
   const items = mag.blocks.flatMap((b) => (b.type === 'list' ? b.items : []));
-  if (items.length) return items.slice(0, 3).map((i) => L(i, lang)).join(' · ');
+  if (items.length) return items.slice(0, 3).map((i) => itemName(i, lang)).join(' · ');
   return '';
 }
 
@@ -52,4 +52,13 @@ export function escapeHtml(s) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+/** Elemento de lista: texto, { es, en } o { name, note }. */
+export function itemName(item, lang) {
+  return L(item && typeof item === 'object' && 'name' in item ? item.name : item, lang);
+}
+
+export function itemNote(item, lang) {
+  return item && typeof item === 'object' && item.note ? L(item.note, lang) : '';
 }

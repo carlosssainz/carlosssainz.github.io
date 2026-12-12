@@ -1,16 +1,18 @@
 // Lector de revistas: la revista se levanta del suelo, viene hacia ti, se abre
 // (con un pequeño abanico de páginas) y se hojea. Al cerrar se cierra y vuelve
 // a posarse en el suelo, en su sitio.
-// Escritorio: doble página con paso de hoja en CSS 3D. Móvil: una página, deslizar.
+// Escritorio: doble página; las hojas son de papel blando (ver turner.js).
+// Móvil: una página, deslizar.
 import { magazines } from '../data/cv.js';
 import { buildPages } from '../render/pages.js';
 import { getLang, t } from '../i18n.js';
 import { L } from '../lib/format.js';
 import { prefersReduced } from '../lib/motion.js';
+import { turnLeaf } from './turner.js';
 
-const FLIP_MS = 900;
-const LIFT_MS = 980;
-const LAND_MS = 640;
+const TURN_MS = 1050; // paso de hoja con papel blando
+const LIFT_MS = 1200;
+const LAND_MS = 860;
 const noop = () => {};
 
 function singleMode() {
@@ -29,6 +31,7 @@ export class Reader {
     this.i = 0;
     this.spread = 0;
     this.page = 0;
+    this.turners = new Map(); // hoja -> animación en curso
 
     const el = document.createElement('div');
     el.className = 'reader';
@@ -102,17 +105,21 @@ export class Reader {
     if (fromRect && !this.reduced) {
       // vuelo: se levanta del suelo (inclinándose), viene al centro y se asienta
       this.el.classList.add('is-flying');
-      const { from, lift } = this.flightFrames(fromRect);
+      const { from, lift, near } = this.flightFrames(fromRect);
       requestAnimationFrame(() => this.el.classList.add('is-open'));
       this.sound.lift();
+      // sube despacio, viene hacia ti flotando, se pasa un pelín y se asienta
       this.anim = this.fly.animate(
         [
-          { transform: from, offset: 0, easing: 'cubic-bezier(.45,0,.55,1)' },
-          { transform: lift, offset: 0.3, easing: 'cubic-bezier(.25,.75,.2,1)' },
+          { transform: from, offset: 0, easing: 'cubic-bezier(.42,0,.5,1)' },
+          { transform: lift, offset: 0.32, easing: 'cubic-bezier(.3,.6,.35,1)' },
+          { transform: near, offset: 0.8, easing: 'cubic-bezier(.45,0,.3,1)' },
           { transform: this.restFrame(), offset: 1 },
         ],
         { duration: LIFT_MS, fill: 'both' }
       );
+      // el aire levanta un poco la tapa mientras sube
+      this.flutter(0.075, LIFT_MS - 260, 90);
       this.anim.onfinish = () => {
         this.anim?.cancel();
         this.anim = null;
@@ -140,9 +147,12 @@ export class Reader {
     const dx = rect.cx - ccx;
     const dy = rect.cy - ccy;
     const a = rect.angle;
+    const side = a > 0 ? 1 : -1;
     return {
       from: `perspective(1800px) translate(${dx}px, ${dy}px) rotate(${a}rad) scale(${s}) rotateX(0deg) rotateY(0deg)`,
-      lift: `perspective(1800px) translate(${dx * 0.82}px, ${dy * 0.82 - 26}px) rotate(${a * 0.55}rad) scale(${s * 1.1}) rotateX(22deg) rotateY(${a > 0 ? -6 : 6}deg)`,
+      lift: `perspective(1800px) translate(${dx * 0.82}px, ${dy * 0.82 - 26}px) rotate(${a * 0.55}rad) scale(${s * 1.1}) rotateX(22deg) rotateY(${-6 * side}deg)`,
+      near: `perspective(1800px) translate(0px, -10px) rotate(${-a * 0.04}rad) scale(1.016) rotateX(-4deg) rotateY(${1.6 * side}deg)`,
+      hover: `perspective(1800px) translate(${dx * 0.97}px, ${dy * 0.97 - 12}px) rotate(${a * 0.94}rad) scale(${s * 1.04}) rotateX(9deg) rotateY(${-2 * side}deg)`,
     };
   }
 
@@ -153,17 +163,61 @@ export class Reader {
   autoOpen() {
     if (!this.isOpen || this.mode !== 'double' || this.spread !== 0) return;
     this.goSpread(1);
-    // al abrir la portada, las primeras hojas se abren un poco en abanico
+    // al abrir la portada, las primeras hojas se levantan un poco y vuelven a caer
+    // (siempre queda una hoja quieta debajo, para que no se vea el fondo)
     if (!this.reduced) {
-      this.leaves.slice(1, 4).forEach((leaf, n) => {
-        leaf.style.setProperty('--riffle', `${-16 / (n + 1)}deg`);
-        leaf.style.animationDelay = `${120 + n * 90}ms`;
-        leaf.classList.remove('is-riffle');
-        void leaf.offsetWidth;
-        leaf.classList.add('is-riffle');
-        leaf.addEventListener('animationend', () => leaf.classList.remove('is-riffle'), { once: true });
-      });
+      const last = Math.min(3, this.leaves.length - 2);
+      for (let k = 1; k <= last; k++) {
+        this.animateLeaf(k, 1, k, {
+          mode: 'riffle',
+          amount: [0, 0.15, 0.09, 0.05][k],
+          duration: 1150 + k * 90,
+          settle: 260,
+          delay: 130 + (k - 1) * 110,
+          zStart: 2500 - k,
+          zEnd: 2500 - k,
+        });
+      }
     }
+  }
+
+  /** La tapa se levanta un poco con el aire (revista cerrada, mientras vuela). */
+  flutter(amount, duration, delay = 0) {
+    if (this.mode !== 'double' || this.spread !== 0 || this.reduced || this.leaves.length < 2) return;
+    this.animateLeaf(0, 1, 0, { mode: 'riffle', amount, duration, delay, settle: 220, zStart: 2500, zEnd: 2500 });
+  }
+
+  /**
+   * Anima una hoja con papel blando (turner.js). Mientras dura, la hoja de
+   * verdad está oculta y ya en su posición final.
+   */
+  animateLeaf(k, dir, n, opts = {}) {
+    const leaf = this.leaves[k];
+    if (!leaf) return;
+    this.turners.get(leaf)?.cancel();
+    leaf.classList.remove('is-riffle');
+    leaf.classList.add('is-ghost', 'is-turning');
+    const book = this.book;
+    const handle = turnLeaf(book, leaf, {
+      dir,
+      pw: this.pw,
+      zStart: 3000 - n,
+      zEnd: 3100 + n,
+      cast: { left: k > 0, right: k + 1 < this.leaves.length },
+      ...opts,
+      onDone: () => {
+        if (this.turners.get(leaf) === handle) this.turners.delete(leaf);
+        leaf.classList.remove('is-ghost', 'is-turning');
+        if (book === this.book) this.applySpread(false);
+      },
+    });
+    handle.mode = opts.mode || 'turn';
+    this.turners.set(leaf, handle);
+  }
+
+  stopTurners() {
+    [...this.turners.values()].forEach((h) => h.cancel());
+    this.turners.clear();
   }
 
   /**
@@ -188,18 +242,20 @@ export class Reader {
     this.el.classList.add('is-landing');
     let wait = 0;
     if (this.mode === 'double' && this.spread > 0) {
-      // cierra la revista (todas las hojas a la vez, rápido) antes de volar
-      this.book.style.setProperty('--flip-ms', '560ms');
-      this.book.style.setProperty('--book-ms', '520ms');
-      this.leaves.forEach((leaf) => leaf.classList.remove('is-riffle'));
+      // cierra la revista antes de volar: las hojas vuelven una tras otra, casi a la vez
+      this.stopTurners();
+      this.book.style.setProperty('--book-ms', '640ms');
       const turning = this.spread;
       this.spread = 0;
+      const dur = 680;
+      const gap = 60;
+      for (let n = 0; n < turning; n++) {
+        this.animateLeaf(turning - 1 - n, -1, n, { duration: dur, settle: 150, delay: n * gap });
+      }
       this.applySpread(true);
-      this.leaves.forEach((leaf, k) => {
-        if (k < turning) leaf.style.zIndex = 100 + (turning - k);
-      });
-      this.sound.flip();
-      wait = 600;
+      this.sound.flip(dur / 1000);
+      if (turning > 2) this.sound.flip(dur / 1000, 0.12);
+      wait = dur + gap * (turning - 1) + 90;
     } else if (this.mode === 'single') {
       this.strip.scrollLeft = 0;
       this.el.classList.add('is-flying');
@@ -208,15 +264,19 @@ export class Reader {
     this.closeTimer = setTimeout(() => {
       this.el.classList.add('is-flying');
       this.el.classList.remove('is-open');
-      const { from, lift } = this.flightFrames(rect);
+      this.stopTurners();
+      const { from, lift, hover } = this.flightFrames(rect);
+      // se levanta, planea de vuelta y se posa sobre un colchón de aire
       this.anim = this.fly.animate(
         [
-          { transform: this.restFrame(), offset: 0, easing: 'cubic-bezier(.4,0,.7,.4)' },
-          { transform: lift, offset: 0.55, easing: 'cubic-bezier(.3,.5,.4,1)' },
+          { transform: this.restFrame(), offset: 0, easing: 'cubic-bezier(.4,0,.6,.5)' },
+          { transform: lift, offset: 0.45, easing: 'cubic-bezier(.3,.5,.4,1)' },
+          { transform: hover, offset: 0.84, easing: 'cubic-bezier(.5,0,.6,1)' },
           { transform: from, offset: 1 },
         ],
         { duration: LAND_MS, fill: 'both' }
       );
+      this.flutter(0.06, LAND_MS - 120, 60);
       this.anim.onfinish = () => {
         this.sound.drop();
         this.finishClose();
@@ -225,6 +285,7 @@ export class Reader {
   }
 
   finishClose(silent = false) {
+    this.stopTurners();
     clearTimeout(this.closeTimer);
     clearTimeout(this.flyTimer);
     this.anim?.cancel();
@@ -245,6 +306,7 @@ export class Reader {
   /* ---------- construcción ---------- */
 
   build() {
+    this.stopTurners();
     const lang = getLang();
     const mag = magazines[this.i];
     const nextIndex = (this.i + 1) % magazines.length;
@@ -308,7 +370,7 @@ export class Reader {
           this.page = Math.max(0, Math.min(pages.length - 1, p));
           this.updateCount();
           if (this.isOpen && !this.el.classList.contains('is-flying')) {
-            this.sound.flip();
+            this.sound.flip(0.45);
             this.markTurned();
           }
         }
@@ -374,22 +436,32 @@ export class Reader {
     if (target === this.spread) return;
     const dir = Math.sign(target - this.spread);
     const steps = Math.abs(target - this.spread);
+    const book = this.book;
+    // varias hojas seguidas (índice): algo más rápidas
+    const duration = steps > 1 ? 900 : TURN_MS;
     for (let n = 0; n < steps; n++) {
       setTimeout(() => {
+        if (!this.isOpen || book !== this.book) return;
         const k = dir > 0 ? this.spread : this.spread - 1;
         const leaf = this.leaves[k];
         if (!leaf) return;
-        leaf.style.zIndex = 1000 + n;
-        leaf.classList.remove('is-riffle');
-        leaf.classList.add('is-turning');
-        if (n < 3) this.sound.flip();
+        // si esa hoja todavía está en el aire pasándose, se espera (un abanico sí se interrumpe)
+        if (this.turners.get(leaf)?.mode === 'turn') return;
+        if (n < 3) this.sound.flip(this.reduced ? 0.35 : duration / 1000);
         this.spread += dir;
-        this.applySpread(true, k);
-        clearTimeout(leaf._t);
-        leaf._t = setTimeout(() => {
-          leaf.classList.remove('is-turning');
-          this.applySpread(false);
-        }, this.reduced ? 0 : FLIP_MS);
+        if (this.reduced) {
+          leaf.style.zIndex = 1000 + n;
+          leaf.classList.add('is-turning');
+          this.applySpread(true, k);
+          clearTimeout(leaf._t);
+          leaf._t = setTimeout(() => {
+            leaf.classList.remove('is-turning');
+            this.applySpread(false);
+          }, 0);
+        } else {
+          this.animateLeaf(k, dir, n, { duration });
+          this.applySpread(true);
+        }
       }, n * (stagger || 140));
     }
   }

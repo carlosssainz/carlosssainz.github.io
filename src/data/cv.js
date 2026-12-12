@@ -13,6 +13,9 @@
  *    contador se ajustan solos.
  *  - `intro`: entradilla de la revista. Sale en la calle, bajo el título, y
  *    dentro de la revista (página de editorial o al principio).
+ *  - `summary` en una entrada: párrafo corto antes de la lista de tareas.
+ *  - En una lista, un elemento puede ser texto o { name, note } (la nota sale
+ *    debajo, en pequeño). La lista también admite una `note` general.
  *
  * Fechas: 'AAAA-MM'. end: null significa "actualidad".
  */
@@ -62,7 +65,19 @@ export const magazines = [
             es: 'Antes estuve en ADIF como analista funcional. Desde 2020 doy clases particulares de matemáticas, física y química.',
             en: 'Before that I was a functional analyst at ADIF. I have been tutoring maths, physics and chemistry since 2020.',
           },
+          {
+            es: 'Termino el grado en enero de 2027. Hasta entonces lo compagino con las prácticas y con las clases.',
+            en: 'I finish my degree in January 2027. Until then I combine it with the internship and the tutoring.',
+          },
         ],
+        now: {
+          heading: { es: 'Ahora mismo', en: 'Right now' },
+          items: [
+            { label: { es: 'Prácticas en Capgemini Invent', en: 'Internship at Capgemini Invent' }, value: { es: 'desde sept. 2026', en: 'since Sep 2026' } },
+            { label: { es: 'Grado en la UPM', en: 'Degree at UPM' }, value: { es: 'hasta ene. 2027', en: 'until Jan 2027' } },
+            { label: { es: 'Clases particulares', en: 'Private tutoring' }, value: { es: 'desde 2020', en: 'since 2020' } },
+          ],
+        },
         facts: [
           { label: { es: 'Ciudad', en: 'Based in' }, value: { es: 'Madrid', en: 'Madrid' } },
           { label: { es: 'Español', en: 'Spanish' }, value: { es: 'Nativo', en: 'Native' } },
@@ -89,6 +104,10 @@ export const magazines = [
         start: '2026-09',
         end: null,
         place: { es: 'Madrid', en: 'Madrid' },
+        summary: {
+          es: 'Entré en septiembre de 2026. Trabajo en proyectos para el sector financiero, dentro de equipos de consultoría estratégica y tecnológica, y mi parte es sobre todo de análisis: datos, informes y seguimiento de procesos.',
+          en: 'I joined in September 2026. I work on projects for the financial sector, in strategy and technology consulting teams, and my part is mostly analysis: data, reports and process tracking.',
+        },
         points: [
           {
             es: 'Iniciativas estratégicas y operativas dentro de proyectos para el sector financiero.',
@@ -169,6 +188,10 @@ export const magazines = [
         start: '2020-09',
         end: null,
         place: { es: 'Madrid', en: 'Madrid' },
+        summary: {
+          es: 'Llevo desde septiembre de 2020 dando clases particulares en Madrid. Es lo que más tiempo llevo haciendo.',
+          en: 'I have been tutoring in Madrid since September 2020. It is the thing I have been doing the longest.',
+        },
         points: [
           {
             es: 'Alumnos de universidad y de Bachillerato nacional e internacional (IB).',
@@ -194,6 +217,10 @@ export const magazines = [
         start: '2026-01',
         end: '2026-03',
         place: { es: 'Moncloa-Aravaca, Madrid', en: 'Moncloa-Aravaca, Madrid' },
+        summary: {
+          es: 'Una sustitución de tres meses, de enero a marzo de 2026, dando Física al curso de 2.º de Bachillerato.',
+          en: 'A three-month cover, from January to March 2026, teaching Physics to the final-year Bachillerato class.',
+        },
         points: [
           {
             es: 'Clases de Física en 2.º de Bachillerato.',
@@ -229,7 +256,16 @@ export const magazines = [
         start: '2021-09',
         end: '2027-01',
         place: { es: 'Madrid', en: 'Madrid' },
-        points: [],
+        summary: {
+          es: 'Grado en Ingeniería Informática (Computer Science). Lo empecé en septiembre de 2021 y lo termino en enero de 2027.',
+          en: 'Computer Engineering degree (Computer Science). I started in September 2021 and finish in January 2027.',
+        },
+        points: [
+          {
+            es: 'Lo compagino con las prácticas en Capgemini Invent y con las clases particulares.',
+            en: 'I combine it with the internship at Capgemini Invent and with tutoring.',
+          },
+        ],
       },
       {
         type: 'entry',
@@ -237,6 +273,10 @@ export const magazines = [
         role: {
           es: 'Bachillerato Científico-Tecnológico (programa bilingüe)',
           en: 'Bachillerato, science and technology track (bilingual programme)',
+        },
+        summary: {
+          es: 'Aquí hice el Bachillerato, en la rama científico-tecnológica y dentro del programa bilingüe.',
+          en: 'I did my Bachillerato here, on the science and technology track and in the bilingual programme.',
         },
         points: [],
       },
@@ -256,24 +296,31 @@ export const magazines = [
       {
         type: 'list',
         heading: { es: 'Aptitudes principales', en: 'Main skills' },
+        note: { es: 'Las tres que tengo destacadas en LinkedIn.', en: 'The three I list as top skills on LinkedIn.' },
         items: ['Claude Code', 'Claude Cowork', { es: 'Estructuras de datos', en: 'Data structures' }],
       },
       {
         type: 'list',
         heading: { es: 'Certificaciones', en: 'Certifications' },
-        items: ['CCNA: Introduction to Networks'],
+        items: [{ name: 'CCNA: Introduction to Networks', note: { es: 'Cisco Networking Academy', en: 'Cisco Networking Academy' } }],
       },
       {
         type: 'list',
         heading: { es: 'Usado en el trabajo', en: 'Used at work' },
-        items: ['SAP', 'UML', 'RBAC', 'React', 'Tailwind'],
+        items: [
+          { name: { es: 'Análisis de datos', en: 'Data analysis' }, note: { es: 'Capgemini Invent · informes y modelado de información', en: 'Capgemini Invent · reports and information modelling' } },
+          { name: 'SAP', note: { es: 'ADIF · aplicaciones de formación', en: 'ADIF · training applications' } },
+          { name: 'UML', note: { es: 'ADIF · documentación funcional', en: 'ADIF · functional documentation' } },
+          { name: 'RBAC', note: { es: 'ADIF · auditoría de perfiles y permisos', en: 'ADIF · audit of profiles and permissions' } },
+          { name: 'React · Tailwind', note: { es: 'ADIF · prototipo de la app de formación', en: 'ADIF · prototype of the training app' } },
+        ],
       },
       {
         type: 'list',
         heading: { es: 'Idiomas', en: 'Languages' },
         items: [
           { es: 'Español — nativo', en: 'Spanish — native' },
-          { es: 'Inglés — profesional completo', en: 'English — full professional' },
+          { name: { es: 'Inglés — profesional completo', en: 'English — full professional' }, note: { es: 'Bachillerato en programa bilingüe', en: 'Bilingual programme at school' } },
         ],
       },
     ],
@@ -290,7 +337,15 @@ export const magazines = [
       en: 'Email is the quickest way. I am also on LinkedIn and GitHub.',
     },
     subtitle: { es: 'Email · LinkedIn · GitHub', en: 'Email · LinkedIn · GitHub' },
-    blocks: [{ type: 'contact' }],
+    blocks: [
+      {
+        type: 'contact',
+        note: {
+          es: 'Si es por trabajo o por clases particulares, escríbeme por correo o por LinkedIn y te contesto en cuanto pueda.',
+          en: 'Whether it is about work or tutoring, write to me by email or on LinkedIn and I will reply as soon as I can.',
+        },
+      },
+    ],
   },
 ];
 
